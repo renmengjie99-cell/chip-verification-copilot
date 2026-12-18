@@ -1,5 +1,8 @@
 # 架构说明
 
+> 配套架构图：[architecture-diagram.png](architecture-diagram.png) · [architecture-diagram.svg](architecture-diagram.svg)
+> 项目闭环图：[project-loop.png](project-loop.png) · [project-loop.svg](project-loop.svg)
+
 ## 总览
 
 ```mermaid

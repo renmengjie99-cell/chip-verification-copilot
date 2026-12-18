@@ -12,51 +12,28 @@
 
 ---
 
+## 架构总览
+
+![Chip Verification Copilot · 全栈架构与前后端交互时序图](docs/architecture-diagram.png)
+
+> 高清原图：[PNG](docs/architecture-diagram.png) · [可编辑 SVG](docs/architecture-diagram.svg)（2560×1520，可直接导入 Figma / draw.io 二次编辑）
+
+---
+
 ## 项目闭环
 
-```mermaid
-flowchart LR
-    subgraph Client["调用方"]
-        UI["Web 控制台<br/>web/index.html + app.js"]
-        MCPC["MCP Client<br/>Claude Code + Skill"]
-        CLI["CLI / 评测脚本"]
-    end
+![Chip Verification Copilot · 项目闭环](docs/project-loop.png)
 
-    subgraph Server["FastAPI 后端（闭环核心）"]
-        API["接入层 app/main.py<br/>校验上传 · REST API · 静态托管"]
-        SVC["业务编排 app/service.py<br/>start_triage / resume_triage / get_triage"]
-        STORE[("run_store.py<br/>data/runs.json")]
-        GRAPH["LangGraph 状态机<br/>parse → retrieve → analyze → review → ticket"]
-        CP[("SqliteSaver<br/>data/checkpoints.db")]
-        PARSE["log_parser.py<br/>UVM 日志解析"]
-        RET["retrieval.py<br/>TF-IDF Top-3"]
-        AN["analyzer.py<br/>DeepSeek 结构化输出 + 重试/兜底"]
-        FIX["data/demo_reports.json<br/>Demo 回放"]
-    end
-
-    UI -->|"POST /api/triage"| API --> SVC
-    MCPC --> SVC
-    CLI --> SVC
-    SVC --> STORE
-    SVC --> GRAPH
-    GRAPH --> CP
-    GRAPH --> PARSE
-    GRAPH --> RET
-    GRAPH --> AN
-    SVC -.->|"DEMO_MODE=1 或无 Key"| FIX
-    UI -->|"POST /api/triage/{run_id}/decision"| API
-    UI -->|"GET /api/triage/{run_id}"| API
-```
+> 高清原图：[PNG](docs/project-loop.png) · [可编辑 SVG](docs/project-loop.svg)（2560×1500，可直接导入 Figma / draw.io 二次编辑）
 
 | 闭环环节 | 发生了什么 | 关键实现 |
 | :--- | :--- | :--- |
-| **1. 输入** | 选择样例日志或上传 `.log` 文件（≤1MB），后端解析 UVM 事件 | `POST /api/triage` 支持 JSON `sample_id` 或 multipart `file`；`log_parser.py` 抽取时间戳、级别、组件、tag、仿真时间、消息 |
-| **2. 检索** | 用错误事件原文拼查询，召回 Top-3 相似历史失败案例 | `retrieval.py`：TF-IDF（1–2 gram）+ 余弦相似度，返回案例与相似度分数 |
-| **3. 分析** | 把错误日志与历史案例交给 DeepSeek，生成结构化根因报告 | `analyzer.py`：`with_structured_output(TriageReport)`；失败重试 1 次，仍失败返回 `unknown` 兜底报告并标记 `needs_human_review=true` |
-| **4. 人工审批（HITL）** | 图执行到 `review` 节点调用 `interrupt()` 暂停，返回 `status=awaiting_review` 和报告，**此时不建单** | `graph.py` 的 `interrupt({...})` + `service.start_triage()`；`POST /api/triage` 永远停在审批点 |
-| **5. 决策与建单** | 批准 → 生成工单号（MVP 为 mock `TCK-1001`）；拒绝/仅返回报告 → `ticket_id=null` | `POST /api/triage/{run_id}/decision` → `Command(resume={"approved", "comment"})` 恢复图；重复决策返回 409 |
-| **6. 持久化与恢复** | 运行记录、报告、状态、工单落盘；刷新页面或重启服务后可继续查看/审批 | `run_store.py`（线程锁 + 原子替换写 `data/runs.json`）+ LangGraph `SqliteSaver`（`data/checkpoints.db`） |
-| **7. 复用与验证** | 同一套 `service` 能力暴露为 MCP 工具 / CLI / 批量图；评测脚本验证类型、根因、Schema 与耗时 | `mcp_server/server.py`、`batch_graph.py`（`Send` 并行）、`scripts/evaluate.py`、`scripts/evaluate_retrieval.py`、22 个自动化测试 |
+| **1. 输入日志** | 选择样例日志或上传 `.log`（≤1MB），提交后前端步骤条启动 | 前端 `web/app.js` 校验 `.log` / ≤1MB；后端 `POST /api/triage` 支持 JSON `{"sample_id": "..."}` 或 multipart `file`，再次校验并落盘 `uploads/<uuid>.log` |
+| **2. 解析事件** | 解析 UVM 日志行，抽取错误事件并拼成检索查询 | `log_parser.py` 正则解析时间戳、级别、`@ sim_time`、组件、`[tag]`、消息；`error_events()` 筛选 `UVM_ERROR / UVM_FATAL / ERROR / FATAL` |
+| **3. 检索案例** | 用错误事件原文拼查询，召回 Top-3 相似历史失败案例 | `retrieval.py`：TF-IDF（1–2 gram）+ 余弦相似度，返回案例与相似度分数，注入 Prompt 作为参考证据 |
+| **4. 根因分析** | 把错误日志与历史案例交给 DeepSeek，生成结构化根因报告 | `analyzer.py`：`with_structured_output(TriageReport)`；失败重试 1 次，仍失败返回 `failure_type=unknown`、`needs_human_review=true` 的兜底报告（不返回 500） |
+| **5. 人工审批（HITL）** | 图执行到 `review` 节点调用 `interrupt()` 暂停，返回 `status=awaiting_review` 和报告，**此时不建单**；批准 / 拒绝后才继续 | `graph.py` 的 `interrupt({...})` + `service.start_triage()`；`POST /api/triage/{run_id}/decision` → `Command(resume={"approved", "comment"})`：批准生成 mock 工单 `TCK-1001`，拒绝 `ticket_id=null`；重复决策 409 |
+| **6. 持久化与下一轮** | 运行记录、报告、状态、工单落盘；刷新页面或重启服务后可继续查看/审批；同一 `service` 被 MCP / CLI / 批量图复用 | `run_store.py`（线程锁 + 原子替换写 `data/runs.json`）+ LangGraph `SqliteSaver`（`data/checkpoints.db`）；前端 `localStorage` 记 `run_id`，`GET /api/triage/{run_id}` 恢复；无 Key 时回放 `data/demo_reports.json` |
 
 **闭环的关键约束**：
 
@@ -64,6 +41,7 @@ flowchart LR
 - 只有 `approved=true` 才返回 `ticket_id`；`approved=false` 强制 `ticket_id=null`；
 - 对不存在的 `run_id` 返回 404，对已决策的 `run_id` 返回 409，避免重复建单；
 - 刷新页面通过 `localStorage` 保存的 `run_id` 调用 `GET /api/triage/{run_id}` 恢复状态；重启服务后 `SqliteSaver` 仍能按 `thread_id` 恢复中断的图状态。
+- Demo 与多入口复用：无 Key / `DEMO_MODE=1` 时按文件名或关键词回放 `data/demo_reports.json`，仍停在人工审批并遵守相同规则；同一套 `service` 能力暴露为 MCP 工具 / Claude Code Skill / CLI / `batch_graph.py`（`Send` 并行），22 个自动化测试与全量 / 检索评测验证整条链路。
 
 ---
 
