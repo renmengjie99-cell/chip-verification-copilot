@@ -1,12 +1,206 @@
 # Chip Verification Copilot
 
 > 芯片验证日志根因分析 Copilot：选择或上传一份 UVM 仿真日志，自动完成「解析日志 → 检索相似历史案例 → LLM 根因分析 → 人工确认 → 创建工单」的完整闭环；**人工批准前绝不建单**。
+>
+> 一条完整闭环：日志输入 → 解析错误事件 → TF-IDF 相似案例检索 → DeepSeek 结构化根因报告 → LangGraph `interrupt` 人工审批 → 批准建单 / 拒绝不建单 → 状态持久化与刷新恢复；无 Key 时自动降级为可完整演示的 Demo 回放。
 
 [![▶ 观看 1 分钟演示视频](screenshots/demo-poster.jpg)](https://renmengjie99-cell.github.io/chip-verification-copilot/)
 
 ▶ **在线播放**：[演示视频播放页](https://renmengjie99-cell.github.io/chip-verification-copilot/)（点击封面直接播放 · 57.7 秒 · 真实模式实录 · 全程 1× 未剪模型等待） · [GIF 预览](screenshots/demo.gif)
 
-`Python 3.11+` · `FastAPI` · `LangGraph` · `DeepSeek` · `scikit-learn` · `MCP` · `MIT`
+`Python 3.11+` · `FastAPI` · `LangGraph` · `DeepSeek` · `Pydantic` · `scikit-learn` · `SQLite` · `MCP` · `MIT`
+
+---
+
+## 项目闭环
+
+```mermaid
+flowchart LR
+    subgraph Client["调用方"]
+        UI["Web 控制台<br/>web/index.html + app.js"]
+        MCPC["MCP Client<br/>Claude Code + Skill"]
+        CLI["CLI / 评测脚本"]
+    end
+
+    subgraph Server["FastAPI 后端（闭环核心）"]
+        API["接入层 app/main.py<br/>校验上传 · REST API · 静态托管"]
+        SVC["业务编排 app/service.py<br/>start_triage / resume_triage / get_triage"]
+        STORE[("run_store.py<br/>data/runs.json")]
+        GRAPH["LangGraph 状态机<br/>parse → retrieve → analyze → review → ticket"]
+        CP[("SqliteSaver<br/>data/checkpoints.db")]
+        PARSE["log_parser.py<br/>UVM 日志解析"]
+        RET["retrieval.py<br/>TF-IDF Top-3"]
+        AN["analyzer.py<br/>DeepSeek 结构化输出 + 重试/兜底"]
+        FIX["data/demo_reports.json<br/>Demo 回放"]
+    end
+
+    UI -->|"POST /api/triage"| API --> SVC
+    MCPC --> SVC
+    CLI --> SVC
+    SVC --> STORE
+    SVC --> GRAPH
+    GRAPH --> CP
+    GRAPH --> PARSE
+    GRAPH --> RET
+    GRAPH --> AN
+    SVC -.->|"DEMO_MODE=1 或无 Key"| FIX
+    UI -->|"POST /api/triage/{run_id}/decision"| API
+    UI -->|"GET /api/triage/{run_id}"| API
+```
+
+| 闭环环节 | 发生了什么 | 关键实现 |
+| :--- | :--- | :--- |
+| **1. 输入** | 选择样例日志或上传 `.log` 文件（≤1MB），后端解析 UVM 事件 | `POST /api/triage` 支持 JSON `sample_id` 或 multipart `file`；`log_parser.py` 抽取时间戳、级别、组件、tag、仿真时间、消息 |
+| **2. 检索** | 用错误事件原文拼查询，召回 Top-3 相似历史失败案例 | `retrieval.py`：TF-IDF（1–2 gram）+ 余弦相似度，返回案例与相似度分数 |
+| **3. 分析** | 把错误日志与历史案例交给 DeepSeek，生成结构化根因报告 | `analyzer.py`：`with_structured_output(TriageReport)`；失败重试 1 次，仍失败返回 `unknown` 兜底报告并标记 `needs_human_review=true` |
+| **4. 人工审批（HITL）** | 图执行到 `review` 节点调用 `interrupt()` 暂停，返回 `status=awaiting_review` 和报告，**此时不建单** | `graph.py` 的 `interrupt({...})` + `service.start_triage()`；`POST /api/triage` 永远停在审批点 |
+| **5. 决策与建单** | 批准 → 生成工单号（MVP 为 mock `TCK-1001`）；拒绝/仅返回报告 → `ticket_id=null` | `POST /api/triage/{run_id}/decision` → `Command(resume={"approved", "comment"})` 恢复图；重复决策返回 409 |
+| **6. 持久化与恢复** | 运行记录、报告、状态、工单落盘；刷新页面或重启服务后可继续查看/审批 | `run_store.py`（线程锁 + 原子替换写 `data/runs.json`）+ LangGraph `SqliteSaver`（`data/checkpoints.db`） |
+| **7. 复用与验证** | 同一套 `service` 能力暴露为 MCP 工具 / CLI / 批量图；评测脚本验证类型、根因、Schema 与耗时 | `mcp_server/server.py`、`batch_graph.py`（`Send` 并行）、`scripts/evaluate.py`、`scripts/evaluate_retrieval.py`、22 个自动化测试 |
+
+**闭环的关键约束**：
+
+- `start` 与 `resume` 严格分离：`POST /api/triage` 只执行到 `review` 前并停在 `awaiting_review`，**不会自动恢复图，也不会自动建单**；
+- 只有 `approved=true` 才返回 `ticket_id`；`approved=false` 强制 `ticket_id=null`；
+- 对不存在的 `run_id` 返回 404，对已决策的 `run_id` 返回 409，避免重复建单；
+- 刷新页面通过 `localStorage` 保存的 `run_id` 调用 `GET /api/triage/{run_id}` 恢复状态；重启服务后 `SqliteSaver` 仍能按 `thread_id` 恢复中断的图状态。
+
+---
+
+## 后端设计（核心）
+
+后端是一个 **FastAPI + LangGraph HITL 状态机 + SQLite/JSON 持久化** 的有状态服务，重点解决“分析到报告后停得住、人工决策后接得上、异常/无 Key 时可降级、接口可被 Web / MCP / CLI 复用”。
+
+### 分层与模块职责
+
+| 层次 | 模块 | 职责与实现要点 |
+| :--- | :--- | :--- |
+| **接入层** | `app/main.py`、`app/api_models.py` | FastAPI 路由、CORS、上传校验（仅 `.log`、非空、≤`MAX_UPLOAD_BYTES`）、JSON/multipart 双入口、样例日志读取与路径穿越防护、静态 Web 控制台托管；阻塞的图调用通过 `asyncio.to_thread` 放入线程池 |
+| **业务编排层** | `app/service.py` | 核心用例：`start_triage()` 开始并停在审批点、`resume_triage()` 按决策恢复、`get_triage()` 查询、`search_history()` 检索、`triage_log_file()` CLI/测试薄封装；统一管理 run 状态与错误类型（`RunNotFoundError` / `AlreadyDecidedError` / `LogNotFoundError`） |
+| **工作流层** | `app/graph.py` | LangGraph `StateGraph(TriageState)`：`parse → retrieve → analyze → review → ticket`；`review` 节点调用 `interrupt()` 暂停并等待 `Command(resume=...)`；`ticket` 节点按是否批准生成工单号或 `None` |
+| **分析层** | `app/analyzer.py`、`app/models.py`、`app/report.py` | Pydantic 模型 `LogEvent / RootCause / TriageReport`；DeepSeek 懒初始化 + 结构化输出；失败重试 1 次，再失败返回兜底报告；`report.py` 把结构化报告渲染成 Markdown |
+| **解析与检索层** | `app/log_parser.py`、`app/retrieval.py` | 正则解析 UVM 日志行（时间戳 / 级别 / `@ sim_time` / 组件 / `[tag]` / 消息），筛选 `UVM_ERROR / UVM_FATAL / ERROR / FATAL` 作为检索查询；`HistoryRetriever` 用 TF-IDF（`ngram_range=(1,2)`，token 规则 `[A-Za-z0-9_./:-]+`）与余弦相似度返回 Top-3 案例及分数 |
+| **持久化层** | `app/run_store.py`、LangGraph `SqliteSaver` | `runs.json` 保存 `run_id / thread_id / log_name / log_path / status / report / markdown / similar_cases / ticket_id / approved / comment / demo_mode / created_at / decided_at`，线程锁 + 临时文件原子替换写；图状态由 `SqliteSaver` 写入 `data/checkpoints.db`（可配 `CHECKPOINTER=memory`）；启动时均懒初始化 |
+| **配置层** | `app/config.py` | `.env` / 环境变量：`DEEPSEEK_API_KEY`、`LLM_MODEL`、`DEMO_MODE`、`DEMO_DELAY_SECONDS`、`CHECKPOINTER`、`MAX_UPLOAD_BYTES`、`CORS_ORIGINS`；无 Key 时自动进入 Demo 模式 |
+| **复用层** | `mcp_server/server.py`、`app/batch_graph.py`、`scripts/triage.py` | MCP 工具（`triage_log` / `search_similar_cases` / `create_ticket`）复用 `service`；`batch_graph.py` 演示用 LangGraph `Send` 并行分发多份日志；`scripts/triage.py` 提供命令行入口 |
+
+### 一次完整请求的生命周期
+
+```text
+阶段 A：开始分析（只到审批点）
+① 调用方：POST /api/triage
+   - JSON {"sample_id": "..."}，或 multipart file（.log，≤ MAX_UPLOAD_BYTES）
+   - main.py 校验：sample_id 拒绝 "/"、"\\"、".."；上传文件仅允许 .log、非空、≤1MB，落盘为 data/uploads/<uuid>.log
+② service.start_triage()
+   - 生成 run_id = run_<12位hex>、thread_id = uuid4()
+   - 真实模式：graph.invoke({"log_path": ...}, {"configurable": {"thread_id": thread_id}})
+       parse      → 解析日志事件，筛选 error 事件拼 query
+       retrieve   → TF-IDF 检索 Top-3 相似历史案例
+       analyze    → DeepSeek 结构化输出 TriageReport（失败重试 1 次，仍失败兜底）
+       review     → interrupt({question, report, summary}) 暂停
+       （ticket 节点尚未执行）
+   - Demo 模式：不调用模型，按文件名/关键词匹配 data/demo_reports.json，用同一套 TF-IDF 计算 similar_cases
+③ run_store.create_run(status="awaiting_review", ticket_id=None, ...)
+④ 返回：{run_id, status, report, markdown, similar_cases, approval_prompt}
+   —— 人工批准前绝不建单
+
+阶段 B：人工决策（恢复图）
+⑤ 调用方：POST /api/triage/{run_id}/decision  {"approved": true/false, "comment": "..."}
+   - service.resume_triage()
+   - 校验：run_id 不存在 → 404；status != awaiting_review → 409
+   - 真实模式：graph.invoke(Command(resume={"approved", "comment"}), thread_id)
+       review → ticket：approved 为真则 ticket_id="TCK-1001"，否则 None
+   - Demo 模式：approved 为真返回 "TCK-1001"，否则 None
+   - run_store.update_run(status="approved"/"rejected", approved, ticket_id, comment, decided_at)
+⑥ 返回：{run_id, status, approved, ticket_id, comment}
+
+阶段 C：查询与恢复
+⑦ 刷新页面：GET /api/triage/{run_id} → 从 runs.json 读取完整记录
+⑧ 重启服务：SqliteSaver 中仍保存该 thread_id 的 interrupt 状态，可继续 resume
+```
+
+### 关键后端机制
+
+**1）HITL 状态机：中断、恢复与幂等**
+
+- `TriageState` 字段：`log_path`、`events`、`query`、`similar_cases`、`report`、`approved`、`comment`、`ticket_id`；
+- `review` 节点用 `interrupt({...})` 暂停，返回值只包含报告中关键字段与问题；恢复时 `service` 使用 `Command(resume={"approved": approved, "comment": comment})`；
+- `POST /api/triage` 与 `decision` 分离，符合“高风险动作必须人工确认”的人机协同模式；
+- 决策接口检查 `status != awaiting_review` 返回 409，天然防止重复建单；
+- `ticket` 节点集中处理工单逻辑，未来接入 Jira / 内部 webhook 只需替换这一处。
+
+**2）状态持久化与重启恢复**
+
+- 两层存储职责分离：
+  - `runs.json` 面向前端展示与审计：报告、状态、决策、评论、时间戳、相似案例；
+  - `checkpoints.db`（LangGraph `SqliteSaver`）面向图恢复：保存 `thread_id` 对应的中断状态；
+- `run_store` 使用全局线程锁 + 写临时文件再 `replace()` 原子替换，避免并发写坏 JSON；
+- `service.get_graph()` / `_get_checkpointer()` 懒初始化，测试可通过 `reset_runtime()` 关闭连接模拟进程重启；
+- `CHECKPOINTER=sqlite`（默认）支持重启恢复，`CHECKPOINTER=memory` 用于测试或单进程临时模式。
+
+**3）模型调用：结构化输出 + 重试 + 兜底**
+
+- `TriageReport` 用 Pydantic 定义：`test_name`、`failure_type`（`burst_mismatch / data_mismatch / timeout / reset_race / compile_error / unknown`）、`root_causes`（`cause / evidence / confidence`，按可能性从高到低）、`suggested_fix`、`missing_tests`、`needs_human_review`；
+- Prompt 明确约束：只根据给定证据推断、不编造日志中不存在的信息、最多 3 条根因、每条必须引用日志证据、证据不足时 `needs_human_review=true`；
+- `analyzer.get_structured_llm()` 懒初始化并缓存 `with_structured_output(TriageReport)`；
+- 网络/解析失败重试 1 次；仍失败返回兜底报告（`failure_type="unknown"`、`confidence=0`、`needs_human_review=true`），流程继续走到人工审批，**不返回 500**；
+- Prompt 中把相似历史案例的 `error_code / component / message / root_cause / fix` 拼成上下文，实现 RAG 式的经验复用。
+
+**4）Demo 模式与无 Key 降级**
+
+- `DEMO_MODE=1` 或未配置 `DEEPSEEK_API_KEY` 时自动进入演示模式；
+- `start_triage` 不创建图、不调用模型：按日志文件名在 `data/demo_reports.json` 中精确匹配；上传文件按文件名/日志关键词映射到 `burst / timeout / reset / mismatch / syntax / compile`；仍无匹配则回退第一条 fixture；
+- 相似案例仍由同一套 TF-IDF 计算，审批规则与真实模式完全一致（批准 `TCK-1001`、拒绝 `null`）；
+- 接口层在 Demo 模式下 `await asyncio.sleep(DEMO_DELAY_SECONDS)` 模拟分析耗时（默认 0.9s，测试置 0）；
+- `data/demo_reports.json` 是真实 `deepseek-chat` 对 10 份合成日志各分析一次后的固化结果（`scripts/make_demo_reports.py` 生成），不含任何 Key。
+
+**5）接口校验、错误码与并发**
+
+| 校验 / 错误场景 | 处理 |
+| :--- | :--- |
+| `sample_id` 含 `/`、`\`、`..` 或不是 `.log` | 404 / 校验失败，防止路径穿越 |
+| multipart 缺少 `file`、非 `.log`、空文件 | 400 |
+| 上传超过 `MAX_UPLOAD_BYTES`（默认 1MB） | 413 |
+| JSON 缺少 `sample_id` 或请求体非 JSON/multipart | 400 |
+| `run_id` 不存在 | 404 |
+| `run_id` 已完成审批 | 409（不重复建单） |
+| Pydantic 请求体校验失败（如缺 `approved`） | 422 |
+| 真实模型调用失败 | 重试 1 次 → 兜底报告返回 200，不走到 500 |
+| 阻塞的图调用 / 审批恢复 | `await asyncio.to_thread(...)` 放入线程池，避免阻塞事件循环；SQLite 连接 `check_same_thread=False` |
+| Demo 模式等待 | `await asyncio.sleep(...)`，不阻塞其它请求 |
+
+**6）批量并行与多入口复用**
+
+- `app/batch_graph.py` 用 LangGraph `Send` API 把多份日志分发到并行 `triage_one` 节点，`results` 用 `operator.add` 聚合，最后 `summarize` 汇总——展示同一套 service 能力如何被图编排复用；
+- MCP Server（`FastMCP`）直接调用 `service.triage_log_file` / `search_history`，不重复业务逻辑；`create_ticket` 为独立 mock 工具，Skill 规定必须用户明确同意才能调用；
+- CLI / 评测脚本通过 `scripts/triage.py`、`scripts/evaluate.py`、`scripts/evaluate_retrieval.py` 复用同一套 `triage_log_file`。
+
+### API 一览
+
+| 方法 | 路径 | 说明 |
+| :--- | :--- | :--- |
+| `GET` | `/health` | 健康检查：`status` / `demo_mode` / `model` |
+| `GET` | `/api/config` | 前端配置：`demo_mode` / `model` |
+| `GET` | `/api/samples` | 样例日志列表（`id`、文件名、大小；不返回 ground truth） |
+| `GET` | `/api/samples/{id}` | 样例日志原文（供「查看日志」抽屉） |
+| `POST` | `/api/triage` | 开始分析：JSON `{"sample_id": "..."}` 或 multipart 上传 `.log`；返回报告并停在 `awaiting_review` |
+| `POST` | `/api/triage/{run_id}/decision` | 人工决策：`{"approved": true/false, "comment": ""}`；批准才返回 `ticket_id` |
+| `GET` | `/api/triage/{run_id}` | 读取当前状态 / 报告（刷新恢复） |
+| `GET` | `/api/history?query=&k=3` | 检索相似历史案例（TF-IDF 分数） |
+
+完整请求/响应示例与错误码见 [docs/api.md](docs/api.md)，更多设计说明见 [docs/architecture.md](docs/architecture.md)。
+
+```bash
+# 1) 开始分析（停在待审批）
+curl -X POST http://localhost:8000/api/triage \
+  -H "Content-Type: application/json" \
+  -d '{"sample_id":"burst_mismatch_00.log"}'
+
+# 2) 批准建单 / 拒绝不建单
+curl -X POST http://localhost:8000/api/triage/<run_id>/decision \
+  -H "Content-Type: application/json" \
+  -d '{"approved":true,"comment":"确认建单"}'
+```
 
 ---
 
@@ -24,7 +218,7 @@
 
 ---
 
-## 界面截图
+## 界面截图与演示视频
 
 | 首页 | 分析报告 | 审批确认 |
 | :---: | :---: | :---: |
@@ -38,50 +232,6 @@
 - 文件：`screenshots/demo.mp4`（1440×900，H.264 High / yuv420p，30fps，57.7 秒，约 5MB），封面图 `screenshots/demo-poster.jpg`
 - 内容：封面 → 首页与样例选择 → 真实模式分析 `burst_mismatch_00.log` → 根因报告与日志抽屉 → 确认弹窗 → 批准创建工单 `TCK-1001` → 分析 `data_mismatch_01.log` → 仅返回报告（拒绝不建单）→ 刷新页面状态自动恢复 → 结尾总结
 - 说明：真实模式实录（DeepSeek），全程 1× 速度保留约 4–5 秒模型等待；日志、历史案例与评测数据均为合成数据，工单号为 mock
-
----
-
-## 架构
-
-```mermaid
-flowchart LR
-    subgraph Client["浏览器 / 外部调用方"]
-        UI["Web 控制台<br/>web/index.html + app.js"]
-        MCPC["MCP Client<br/>Claude Code / Skill"]
-        CLI["CLI / 评测脚本"]
-    end
-
-    subgraph Server["FastAPI 后端"]
-        API["app/main.py<br/>/api/config /api/samples /api/triage …"]
-        SVC["app/service.py<br/>start_triage / resume_triage"]
-        STORE["run_store.py<br/>data/runs.json"]
-        GRAPH["LangGraph<br/>parse → retrieve → analyze → review → ticket"]
-        CP[("SqliteSaver<br/>data/checkpoints.db")]
-        AN["analyzer.py<br/>DeepSeek 结构化输出"]
-        RET["retrieval.py<br/>TF-IDF Top-3"]
-        FIX["data/demo_reports.json<br/>Demo 回放"]
-    end
-
-    UI -->|"REST"| API --> SVC
-    MCPC --> SVC
-    CLI --> SVC
-    SVC --> STORE
-    SVC --> GRAPH
-    GRAPH --> CP
-    GRAPH --> RET
-    GRAPH --> AN
-    SVC -.->|"DEMO_MODE=1 或无 Key"| FIX
-```
-
-**LangGraph 节点与 HITL 流程**：
-
-1. `parse`：解析日志，抽取 `UVM_ERROR` / `UVM_FATAL` 等错误事件并拼成查询；
-2. `retrieve`：TF-IDF 检索 Top-3 相似历史案例；
-3. `analyze`：调用 `deepseek-chat` 结构化输出 `TriageReport`；
-4. `review`：调用 `interrupt()` 暂停，返回报告并等待人工决策；
-5. `ticket`：批准 → 生成工单号（MVP 为 mock `TCK-1001`）；拒绝 → `ticket_id = null`。
-
-`POST /api/triage` 只执行到 `review` 前并返回 `status=awaiting_review`；`POST /api/triage/{run_id}/decision` 用 `Command(resume={"approved", "comment"})` 恢复图。更多设计见 [docs/architecture.md](docs/architecture.md)。
 
 ---
 
@@ -134,35 +284,6 @@ uvicorn app.main:app --host 127.0.0.1 --port 8000
 
 ---
 
-## API
-
-| 方法 | 路径 | 说明 |
-| :--- | :--- | :--- |
-| `GET` | `/health` | 健康检查：`status` / `demo_mode` / `model` |
-| `GET` | `/api/config` | 前端配置：`demo_mode` / `model` |
-| `GET` | `/api/samples` | 样例日志列表（id、文件名、大小；不返回 ground truth） |
-| `GET` | `/api/samples/{id}` | 样例日志原文（供「查看日志」抽屉） |
-| `POST` | `/api/triage` | 开始分析：JSON `{"sample_id": "..."}` 或 multipart 上传 `.log`；返回报告并停在 `awaiting_review` |
-| `POST` | `/api/triage/{run_id}/decision` | 人工决策：`{"approved": true/false, "comment": ""}`；批准才返回 `ticket_id` |
-| `GET` | `/api/triage/{run_id}` | 读取当前状态 / 报告（刷新恢复） |
-| `GET` | `/api/history?query=&k=3` | 检索相似历史案例（TF-IDF 分数） |
-
-完整请求/响应示例与错误码见 [docs/api.md](docs/api.md)。
-
-```bash
-# 1) 开始分析（停在待审批）
-curl -X POST http://localhost:8000/api/triage \
-  -H "Content-Type: application/json" \
-  -d '{"sample_id":"burst_mismatch_00.log"}'
-
-# 2) 批准建单 / 拒绝不建单
-curl -X POST http://localhost:8000/api/triage/<run_id>/decision \
-  -H "Content-Type: application/json" \
-  -d '{"approved":true,"comment":"确认建单"}'
-```
-
----
-
 ## 测试与评测
 
 ```bash
@@ -211,11 +332,11 @@ python -m scripts.evaluate_retrieval   # TF-IDF 检索评测
 ```text
 chip-verification-copilot/
 ├── app/
-│   ├── main.py              # FastAPI 入口：REST API + web/ 静态托管
+│   ├── main.py              # FastAPI 入口：REST API + web/ 静态托管 + 上传校验
 │   ├── api_models.py        # 请求模型（DecisionRequest 等）
 │   ├── config.py            # 环境变量与路径配置
 │   ├── service.py           # start_triage / resume_triage / get_triage / history
-│   ├── run_store.py         # run_id → 报告/状态/工单 的 JSON 持久化
+│   ├── run_store.py         # run_id → 报告/状态/工单 的 JSON 持久化（锁 + 原子写）
 │   ├── graph.py             # LangGraph：parse → retrieve → analyze → review → ticket
 │   ├── analyzer.py          # DeepSeek 结构化输出：懒初始化 + 重试 + 兜底
 │   ├── log_parser.py        # UVM 日志解析
