@@ -2,7 +2,9 @@
 
 > 芯片验证日志根因分析 Copilot：选择或上传一份 UVM 仿真日志，自动完成「解析日志 → 检索相似历史案例 → LLM 根因分析 → 人工确认 → 创建工单」的完整闭环；**人工批准前绝不建单**。
 
-![demo](screenshots/demo.gif)
+[![▶ 观看 1 分钟演示视频](screenshots/demo-poster.jpg)](https://renmengjie99-cell.github.io/chip-verification-copilot/)
+
+▶ **在线播放**：[演示视频播放页](https://renmengjie99-cell.github.io/chip-verification-copilot/)（点击封面直接播放 · 57.7 秒 · 真实模式实录 · 全程 1× 未剪模型等待） · [GIF 预览](screenshots/demo.gif)
 
 `Python 3.11+` · `FastAPI` · `LangGraph` · `DeepSeek` · `scikit-learn` · `MCP` · `MIT`
 
@@ -29,6 +31,13 @@
 | ![home](screenshots/01-home.png) | ![report](screenshots/02-report.png) | ![confirm](screenshots/04-confirm-modal.png) |
 | **已创建工单** | **已拒绝（未建单）** | **日志原文抽屉** |
 | ![approved](screenshots/05-approved.png) | ![rejected](screenshots/06-rejected.png) | ![log](screenshots/03-log-drawer.png) |
+
+### 演示视频
+
+- 在线播放（GitHub Pages）：<https://renmengjie99-cell.github.io/chip-verification-copilot/>（GitHub 文件页不预览较大的二进制文件，因此用 Pages 播放页承载 HTML5 播放器）
+- 文件：`screenshots/demo.mp4`（1440×900，H.264 High / yuv420p，30fps，57.7 秒，约 5MB），封面图 `screenshots/demo-poster.jpg`
+- 内容：封面 → 首页与样例选择 → 真实模式分析 `burst_mismatch_00.log` → 根因报告与日志抽屉 → 确认弹窗 → 批准创建工单 `TCK-1001` → 分析 `data_mismatch_01.log` → 仅返回报告（拒绝不建单）→ 刷新页面状态自动恢复 → 结尾总结
+- 说明：真实模式实录（DeepSeek），全程 1× 速度保留约 4–5 秒模型等待；日志、历史案例与评测数据均为合成数据，工单号为 mock
 
 ---
 
@@ -233,7 +242,7 @@ chip-verification-copilot/
 │   └── eval/                # ground_truth、results.json、summary.md 等
 ├── tests/                   # pytest（22 条）
 ├── docs/                    # architecture / api / mcp / demo-script
-├── screenshots/             # 截图与 demo.gif
+├── screenshots/             # 截图、demo.gif、demo.mp4 与视频封面
 ├── .claude/skills/chip-log-triage/SKILL.md
 ├── Dockerfile
 ├── docker-compose.yml
