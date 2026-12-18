@@ -1,0 +1,13 @@
+services:
+  chip-copilot:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      # 默认 Demo 模式（零 Key）。真实模式：在 .env 里设置 DEMO_MODE=0 和 DEEPSEEK_API_KEY
+      DEMO_MODE: ${DEMO_MODE:-1}
+      DEMO_DELAY_SECONDS: ${DEMO_DELAY_SECONDS:-0.9}
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+      LLM_MODEL: ${LLM_MODEL:-deepseek-chat}
+      CHECKPOINTER: ${CHECKPOINTER:-sqlite}
+    restart: unless-stopped

@@ -1,0 +1,3 @@
+[2026-11-19 10:00:01.000] UVM_INFO  @ 0: reporter [RNTST] Running test compile_smoke_test...
+[2026-11-19 10:00:01.100] UVM_INFO  @ 10: tb_top [DRV] Starting transaction
+[2026-11-19 10:00:02.000] ERROR @ 100: tb_top [COMP] syntax error near 'endmodule'

@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Chip Verification Copilot：上传或选择 UVM 仿真日志，自动解析、检索相似案例、生成根因报告，经人工确认后才创建工单。">
+  <title>芯片验证 Copilot · UVM 日志根因分析</title>
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="bg-decor" aria-hidden="true"></div>
+
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="7" y="7" width="10" height="10" rx="2"></rect>
+          <path d="M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3"></path>
+          <rect x="10.2" y="10.2" width="3.6" height="3.6" rx="0.8" fill="currentColor" stroke="none"></rect>
+        </svg>
+      </div>
+      <div class="brand-text">
+        <h1>Chip Verification Copilot</h1>
+        <p>UVM 仿真日志根因分析 · 人机协同审批</p>
+      </div>
+    </div>
+    <div class="top-actions">
+      <span id="modeBadge" class="badge mode-badge" hidden>演示模式</span>
+      <a class="top-link" href="/docs" target="_blank" rel="noopener">API 文档</a>
+      <a class="top-link" href="https://github.com/renmengjie99-cell/chip-verification-copilot" target="_blank" rel="noopener">GitHub</a>
+    </div>
+  </header>
+
+  <main class="layout">
+    <aside class="sidebar">
+      <section class="card" aria-labelledby="sampleHeading">
+        <div class="card-head">
+          <span class="step-tag">01</span>
+          <h2 id="sampleHeading">选择日志</h2>
+          <button id="viewLogBtn" class="text-btn" type="button" disabled>查看日志</button>
+        </div>
+
+        <div id="sampleList" class="sample-list" role="listbox" aria-label="样例日志列表"></div>
+
+        <label class="upload-zone" id="uploadZone" for="fileInput">
+          <input id="fileInput" class="visually-hidden" type="file" accept=".log" aria-label="上传 .log 文件">
+          <span class="upload-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 16V4M7 9l5-5 5 5"></path>
+              <path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"></path>
+            </svg>
+          </span>
+          <span class="upload-text">
+            <strong>上传 .log 文件</strong>
+            <small>点击选择或拖拽到此处 · 最大 1MB</small>
+          </span>
+        </label>
+
+        <div id="uploadInfo" class="upload-info" hidden>
+          <span class="file-ic" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"></path>
+              <path d="M14 3v5h5"></path>
+            </svg>
+          </span>
+          <span class="upload-meta">
+            <strong id="uploadName"></strong>
+            <small id="uploadSize"></small>
+          </span>
+          <button id="uploadClear" class="icon-btn" type="button" aria-label="移除上传文件">×</button>
+        </div>
+
+        <button id="analyzeBtn" class="btn primary block" type="button">开始分析</button>
+        <p class="hint">分析完成会停在「人工确认」，不会自动创建工单。</p>
+      </section>
+
+      <section class="card similar-card" aria-labelledby="similarHeading">
+        <div class="card-head">
+          <span class="step-tag">02</span>
+          <h2 id="similarHeading">相似历史案例</h2>
+          <span id="similarCount" class="muted small"></span>
+        </div>
+        <div id="similarList" class="similar-list">
+          <p class="empty-mini">分析后展示 TF-IDF 检索出的 Top-3 相似历史案例。</p>
+        </div>
+      </section>
+    </aside>
+
+    <section class="main-col">
+      <section class="card stepper-card" aria-label="分析流程">
+        <ol id="stepper" class="stepper">
+          <li class="step" data-step="1"><span class="dot">1</span><span class="label">解析日志</span></li>
+          <li class="step" data-step="2"><span class="dot">2</span><span class="label">检索案例</span></li>
+          <li class="step" data-step="3"><span class="dot">3</span><span class="label">根因分析</span></li>
+          <li class="step" data-step="4"><span class="dot">4</span><span class="label">人工确认</span></li>
+          <li class="step" data-step="5"><span class="dot">5</span><span class="label">创建工单</span></li>
+        </ol>
+      </section>
+
+      <div id="alertBar" class="alert" role="alert" hidden>
+        <span id="alertText"></span>
+        <button id="retryBtn" class="btn ghost small-btn" type="button" hidden>重试</button>
+      </div>
+
+      <section id="emptyState" class="card empty-state">
+        <div class="empty-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="6" y="6" width="12" height="12" rx="2.5"></rect>
+            <path d="M9 2.5v3.5M15 2.5v3.5M9 18v3.5M15 18v3.5M2.5 9H6M2.5 15H6M18 9h3.5M18 15h3.5"></path>
+            <path d="M9.5 12h5M12 9.5v5"></path>
+          </svg>
+        </div>
+        <h2>选择一份 UVM 仿真日志开始分析</h2>
+        <p>在左侧选择样例日志或上传自己的 <code>.log</code>，点击「开始分析」。系统会解析错误事件、检索相似历史案例、生成结构化根因报告，并停在人工确认点等待你的决定。</p>
+        <div class="feature-grid">
+          <div class="feature">
+            <span class="feature-num">1</span>
+            <div><strong>解析日志</strong><small>抽取 UVM_ERROR / UVM_FATAL 事件</small></div>
+          </div>
+          <div class="feature">
+            <span class="feature-num">2</span>
+            <div><strong>检索案例</strong><small>TF-IDF 召回 Top-3 相似历史案例</small></div>
+          </div>
+          <div class="feature">
+            <span class="feature-num">3</span>
+            <div><strong>人工审批</strong><small>批准才创建工单，拒绝不建单</small></div>
+          </div>
+        </div>
+      </section>
+
+      <section id="loadingState" class="card loading-state" hidden aria-live="polite">
+        <span class="spinner big" aria-hidden="true"></span>
+        <h2 id="loadingTitle">正在分析日志…</h2>
+        <p id="loadingSub">解析错误事件 → 检索历史案例 → 调用模型生成根因报告</p>
+      </section>
+
+      <section id="reportSection" class="report" hidden aria-live="polite"></section>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <details class="api-details">
+      <summary>API / MCP 用法</summary>
+      <div class="details-body">
+        <div>
+          <p class="details-label">REST API</p>
+          <pre><code>curl -X POST http://localhost:8000/api/triage \
+  -H "Content-Type: application/json" \
+  -d '{"sample_id":"burst_mismatch_00.log"}'
+
+curl -X POST http://localhost:8000/api/triage/&lt;run_id&gt;/decision \
+  -H "Content-Type: application/json" \
+  -d '{"approved":true,"comment":"确认建单"}'</code></pre>
+        </div>
+        <div>
+          <p class="details-label">MCP（Claude Code）</p>
+          <p class="details-note">复制 <code>.mcp.json.example</code> 为 <code>.mcp.json</code>，把 <code>command</code> 改成你的 Python 路径后重启 Claude Code；可用工具：<code>triage_log</code>、<code>search_similar_cases</code>、<code>create_ticket</code>（需用户明确同意后才可建单）。</p>
+        </div>
+      </div>
+    </details>
+    <p class="foot-note">日志为合成数据（scripts/make_fake_data.py 生成）· 工单号为 mock（TCK-1001）· Demo 模式回放预置报告，真实模式调用 DeepSeek</p>
+  </footer>
+
+  <!-- 审批确认弹窗 -->
+  <div id="confirmModal" class="modal-overlay" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+      <h3 id="modalTitle">确认创建工单？</h3>
+      <p>确认后将根据当前报告创建一张工单（MVP 为 mock 工单号）；取消则不会建单。</p>
+      <div id="modalSummary" class="modal-summary"></div>
+      <div class="modal-actions">
+        <button id="modalCancel" class="btn ghost" type="button">取消</button>
+        <button id="modalConfirm" class="btn success" type="button">确认创建</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 日志抽屉 -->
+  <div id="logDrawerOverlay" class="drawer-overlay" hidden></div>
+  <aside id="logDrawer" class="drawer" hidden aria-label="日志原文">
+    <div class="drawer-head">
+      <div>
+        <span class="drawer-kicker">日志原文</span>
+        <h3 id="logDrawerTitle">log</h3>
+      </div>
+      <button id="logDrawerClose" class="icon-btn lg" type="button" aria-label="关闭日志抽屉">×</button>
+    </div>
+    <pre id="logContent" class="log-pre"></pre>
+  </aside>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <script src="app.js"></script>
+</body>
+</html>

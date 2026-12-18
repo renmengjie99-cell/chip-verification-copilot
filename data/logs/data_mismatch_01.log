@@ -1,0 +1,4 @@
+[2026-11-19 10:00:01.000] UVM_INFO  @ 0: reporter [RNTST] Running test axi_scoreboard_test...
+[2026-11-19 10:00:01.100] UVM_INFO  @ 10: uvm_test_top.env.scoreboard [DRV] Starting transaction
+[2026-11-19 10:00:02.000] UVM_ERROR @ 100: uvm_test_top.env.scoreboard [SCB] Mismatch at addr=0x2000 exp=0xdeadbeef got=0x12345679
+[2026-11-19 10:00:02.100] UVM_ERROR @ 110: uvm_test_top.env.scoreboard [SCB] Check failed

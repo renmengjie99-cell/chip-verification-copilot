@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "chip-copilot": {
+      "command": "C:\\path\\to\\chip-verification-copilot\\.venv\\Scripts\\python.exe",
+      "args": [
+        "-m",
+        "mcp_server.server"
+      ],
+      "env": {
+        "PYTHONPATH": "C:\\path\\to\\chip-verification-copilot"
+      }
+    }
+  }
+}

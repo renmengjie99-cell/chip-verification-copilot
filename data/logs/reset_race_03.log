@@ -1,0 +1,3 @@
+[2026-11-19 10:00:01.000] UVM_INFO  @ 0: reporter [RNTST] Running test reset_race_test...
+[2026-11-19 10:00:01.100] UVM_INFO  @ 10: uvm_test_top.env.reset_agent [DRV] Starting transaction
+[2026-11-19 10:00:02.000] UVM_ERROR @ 100: uvm_test_top.env.reset_agent [RST] Reset released before clock stable

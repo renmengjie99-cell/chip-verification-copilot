@@ -1,0 +1,10 @@
+{"log_path": "data/logs/burst_mismatch_00.log", "failure_type": "burst_mismatch", "root_cause_keywords": ["burst", "len"]}
+{"log_path": "data/logs/data_mismatch_01.log", "failure_type": "data_mismatch", "root_cause_keywords": ["mismatch", "data", "scoreboard"]}
+{"log_path": "data/logs/timeout_02.log", "failure_type": "timeout", "root_cause_keywords": ["timeout", "response"]}
+{"log_path": "data/logs/reset_race_03.log", "failure_type": "reset_race", "root_cause_keywords": ["reset", "clock"]}
+{"log_path": "data/logs/compile_error_04.log", "failure_type": "compile_error", "root_cause_keywords": ["syntax", "error", "endmodule"]}
+{"log_path": "data/logs/burst_mismatch_05.log", "failure_type": "burst_mismatch", "root_cause_keywords": ["burst", "len"]}
+{"log_path": "data/logs/data_mismatch_06.log", "failure_type": "data_mismatch", "root_cause_keywords": ["mismatch", "data", "scoreboard"]}
+{"log_path": "data/logs/timeout_07.log", "failure_type": "timeout", "root_cause_keywords": ["timeout", "response"]}
+{"log_path": "data/logs/reset_race_08.log", "failure_type": "reset_race", "root_cause_keywords": ["reset", "clock"]}
+{"log_path": "data/logs/compile_error_09.log", "failure_type": "compile_error", "root_cause_keywords": ["syntax", "error", "endmodule"]}

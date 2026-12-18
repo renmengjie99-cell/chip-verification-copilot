@@ -1,0 +1,366 @@
+{
+  "meta": {
+    "generated_at": "2026-12-18",
+    "method": "TF-IDF (scikit-learn) cosine similarity, k=3",
+    "data": "synthetic logs in data/logs vs synthetic history in data/history.jsonl",
+    "n": 10
+  },
+  "summary": {
+    "total": 10,
+    "top1_ok": 10,
+    "top1_accuracy": 1.0,
+    "recall_at_3": 1.0,
+    "hit_at_3": 10,
+    "avg_ms": 1.53,
+    "cross_with_e1": {
+      "available": true,
+      "with_eval": 10,
+      "hit3_cause_ok": 10,
+      "hit3_total": 10,
+      "miss3_total": 0,
+      "miss3_cause_ok": 0
+    }
+  },
+  "items": [
+    {
+      "index": 1,
+      "log": "data/logs/burst_mismatch_00.log",
+      "expected_type": "burst_mismatch",
+      "relevant_codes": [
+        "AXI_BURST_LEN"
+      ],
+      "top3": [
+        {
+          "rank": 1,
+          "id": "H006",
+          "error_code": "AXI_BURST_LEN",
+          "score": 0.5957
+        },
+        {
+          "rank": 2,
+          "id": "H001",
+          "error_code": "AXI_BURST_LEN",
+          "score": 0.4965
+        },
+        {
+          "rank": 3,
+          "id": "H007",
+          "error_code": "SCB_DATA_MISMATCH",
+          "score": 0.1023
+        }
+      ],
+      "hit_at_1": true,
+      "hit_at_3": true,
+      "seconds": 0.002,
+      "e1_type_ok": true,
+      "e1_cause_ok": true,
+      "e1_top1_cause_ok": true
+    },
+    {
+      "index": 2,
+      "log": "data/logs/data_mismatch_01.log",
+      "expected_type": "data_mismatch",
+      "relevant_codes": [
+        "SCB_DATA_MISMATCH"
+      ],
+      "top3": [
+        {
+          "rank": 1,
+          "id": "H007",
+          "error_code": "SCB_DATA_MISMATCH",
+          "score": 0.5168
+        },
+        {
+          "rank": 2,
+          "id": "H002",
+          "error_code": "SCB_DATA_MISMATCH",
+          "score": 0.3656
+        },
+        {
+          "rank": 3,
+          "id": "H006",
+          "error_code": "AXI_BURST_LEN",
+          "score": 0.0502
+        }
+      ],
+      "hit_at_1": true,
+      "hit_at_3": true,
+      "seconds": 0.0017,
+      "e1_type_ok": true,
+      "e1_cause_ok": true,
+      "e1_top1_cause_ok": true
+    },
+    {
+      "index": 3,
+      "log": "data/logs/timeout_02.log",
+      "expected_type": "timeout",
+      "relevant_codes": [
+        "UVM_FATAL_TIMEOUT"
+      ],
+      "top3": [
+        {
+          "rank": 1,
+          "id": "H003",
+          "error_code": "UVM_FATAL_TIMEOUT",
+          "score": 0.4443
+        },
+        {
+          "rank": 2,
+          "id": "H008",
+          "error_code": "UVM_FATAL_TIMEOUT",
+          "score": 0.2498
+        },
+        {
+          "rank": 3,
+          "id": "H009",
+          "error_code": "RESET_RACE",
+          "score": 0.0
+        }
+      ],
+      "hit_at_1": true,
+      "hit_at_3": true,
+      "seconds": 0.0015,
+      "e1_type_ok": true,
+      "e1_cause_ok": true,
+      "e1_top1_cause_ok": true
+    },
+    {
+      "index": 4,
+      "log": "data/logs/reset_race_03.log",
+      "expected_type": "reset_race",
+      "relevant_codes": [
+        "RESET_RACE"
+      ],
+      "top3": [
+        {
+          "rank": 1,
+          "id": "H004",
+          "error_code": "RESET_RACE",
+          "score": 0.7811
+        },
+        {
+          "rank": 2,
+          "id": "H009",
+          "error_code": "RESET_RACE",
+          "score": 0.1129
+        },
+        {
+          "rank": 3,
+          "id": "H010",
+          "error_code": "COMPILE_ERROR",
+          "score": 0.0
+        }
+      ],
+      "hit_at_1": true,
+      "hit_at_3": true,
+      "seconds": 0.0015,
+      "e1_type_ok": true,
+      "e1_cause_ok": true,
+      "e1_top1_cause_ok": true
+    },
+    {
+      "index": 5,
+      "log": "data/logs/compile_error_04.log",
+      "expected_type": "compile_error",
+      "relevant_codes": [
+        "COMPILE_ERROR"
+      ],
+      "top3": [
+        {
+          "rank": 1,
+          "id": "H005",
+          "error_code": "COMPILE_ERROR",
+          "score": 0.6612
+        },
+        {
+          "rank": 2,
+          "id": "H010",
+          "error_code": "COMPILE_ERROR",
+          "score": 0.1004
+        },
+        {
+          "rank": 3,
+          "id": "H009",
+          "error_code": "RESET_RACE",
+          "score": 0.0
+        }
+      ],
+      "hit_at_1": true,
+      "hit_at_3": true,
+      "seconds": 0.0014,
+      "e1_type_ok": true,
+      "e1_cause_ok": true,
+      "e1_top1_cause_ok": true
+    },
+    {
+      "index": 6,
+      "log": "data/logs/burst_mismatch_05.log",
+      "expected_type": "burst_mismatch",
+      "relevant_codes": [
+        "AXI_BURST_LEN"
+      ],
+      "top3": [
+        {
+          "rank": 1,
+          "id": "H001",
+          "error_code": "AXI_BURST_LEN",
+          "score": 0.668
+        },
+        {
+          "rank": 2,
+          "id": "H006",
+          "error_code": "AXI_BURST_LEN",
+          "score": 0.4988
+        },
+        {
+          "rank": 3,
+          "id": "H007",
+          "error_code": "SCB_DATA_MISMATCH",
+          "score": 0.0889
+        }
+      ],
+      "hit_at_1": true,
+      "hit_at_3": true,
+      "seconds": 0.0014,
+      "e1_type_ok": true,
+      "e1_cause_ok": true,
+      "e1_top1_cause_ok": true
+    },
+    {
+      "index": 7,
+      "log": "data/logs/data_mismatch_06.log",
+      "expected_type": "data_mismatch",
+      "relevant_codes": [
+        "SCB_DATA_MISMATCH"
+      ],
+      "top3": [
+        {
+          "rank": 1,
+          "id": "H002",
+          "error_code": "SCB_DATA_MISMATCH",
+          "score": 0.4988
+        },
+        {
+          "rank": 2,
+          "id": "H007",
+          "error_code": "SCB_DATA_MISMATCH",
+          "score": 0.3126
+        },
+        {
+          "rank": 3,
+          "id": "H006",
+          "error_code": "AXI_BURST_LEN",
+          "score": 0.056
+        }
+      ],
+      "hit_at_1": true,
+      "hit_at_3": true,
+      "seconds": 0.0013,
+      "e1_type_ok": true,
+      "e1_cause_ok": true,
+      "e1_top1_cause_ok": true
+    },
+    {
+      "index": 8,
+      "log": "data/logs/timeout_07.log",
+      "expected_type": "timeout",
+      "relevant_codes": [
+        "UVM_FATAL_TIMEOUT"
+      ],
+      "top3": [
+        {
+          "rank": 1,
+          "id": "H003",
+          "error_code": "UVM_FATAL_TIMEOUT",
+          "score": 0.4443
+        },
+        {
+          "rank": 2,
+          "id": "H008",
+          "error_code": "UVM_FATAL_TIMEOUT",
+          "score": 0.2498
+        },
+        {
+          "rank": 3,
+          "id": "H009",
+          "error_code": "RESET_RACE",
+          "score": 0.0
+        }
+      ],
+      "hit_at_1": true,
+      "hit_at_3": true,
+      "seconds": 0.002,
+      "e1_type_ok": true,
+      "e1_cause_ok": true,
+      "e1_top1_cause_ok": true
+    },
+    {
+      "index": 9,
+      "log": "data/logs/reset_race_08.log",
+      "expected_type": "reset_race",
+      "relevant_codes": [
+        "RESET_RACE"
+      ],
+      "top3": [
+        {
+          "rank": 1,
+          "id": "H004",
+          "error_code": "RESET_RACE",
+          "score": 0.7811
+        },
+        {
+          "rank": 2,
+          "id": "H009",
+          "error_code": "RESET_RACE",
+          "score": 0.1129
+        },
+        {
+          "rank": 3,
+          "id": "H010",
+          "error_code": "COMPILE_ERROR",
+          "score": 0.0
+        }
+      ],
+      "hit_at_1": true,
+      "hit_at_3": true,
+      "seconds": 0.0014,
+      "e1_type_ok": true,
+      "e1_cause_ok": true,
+      "e1_top1_cause_ok": true
+    },
+    {
+      "index": 10,
+      "log": "data/logs/compile_error_09.log",
+      "expected_type": "compile_error",
+      "relevant_codes": [
+        "COMPILE_ERROR"
+      ],
+      "top3": [
+        {
+          "rank": 1,
+          "id": "H005",
+          "error_code": "COMPILE_ERROR",
+          "score": 0.6612
+        },
+        {
+          "rank": 2,
+          "id": "H010",
+          "error_code": "COMPILE_ERROR",
+          "score": 0.1004
+        },
+        {
+          "rank": 3,
+          "id": "H009",
+          "error_code": "RESET_RACE",
+          "score": 0.0
+        }
+      ],
+      "hit_at_1": true,
+      "hit_at_3": true,
+      "seconds": 0.0011,
+      "e1_type_ok": true,
+      "e1_cause_ok": true,
+      "e1_top1_cause_ok": true
+    }
+  ]
+}

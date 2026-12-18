@@ -1,0 +1,4 @@
+[2026-11-19 10:00:01.000] UVM_INFO  @ 0: reporter [RNTST] Running test axi_timeout_test...
+[2026-11-19 10:00:01.100] UVM_INFO  @ 10: uvm_test_top.env [DRV] Starting transaction
+[2026-11-19 10:00:02.000] UVM_FATAL @ 100: uvm_test_top.env [TIMEOUT] Timeout waiting for response
+[2026-11-19 10:00:03.000] UVM_FATAL @ 200: uvm_test_top.env [TIMEOUT] Timeout waiting for response
